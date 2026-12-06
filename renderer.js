@@ -86,10 +86,11 @@ function appendTriangles(vertices, points, faces, x, y, z, center) {
   }
 }
 
-function appendBox(vertices, y, halfWidth, height) {
+function appendBox(vertices, y, halfWidth, height, topWidth = halfWidth) {
   const w = halfWidth;
+  const t = topWidth;
   const points = [
-    [-w, height, -w], [w, height, -w], [w, height, w], [-w, height, w],
+    [-t, height, -t], [t, height, -t], [t, height, t], [-t, height, t],
     [-w, 0, -w], [w, 0, -w], [w, 0, w], [-w, 0, w],
   ];
   const faces = [
@@ -146,7 +147,7 @@ function createRenderer(canvas) {
 
   const meshes = {
     tile: createMesh(gl, v => appendBox(v, -.16, .47, .16)),
-    pawn: createMesh(gl, v => { appendBox(v, 0, .28, .15); appendBox(v, .15, .20, .35); }),
+    layer: createMesh(gl, v => appendBox(v, 0, .29, .23, .23)),
     crystal: createMesh(gl, appendCrystal),
   };
 
@@ -166,7 +167,7 @@ function createRenderer(canvas) {
   }
 
   // time is in seconds; it drives the crystal spin and the active team's hover.
-  function draw(game, time, picking = false) {
+  function render(game, time, presentation, picking = false) {
     const pixelRatio = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
     const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
@@ -185,37 +186,17 @@ function createRenderer(canvas) {
     gl.uniform3fv(uniforms.lightDirection, normalize(transformDirection(view, LIGHT.direction)));
     gl.uniform1f(uniforms.ambient, LIGHT.ambient);
 
-    const centerX = (BOARD_WIDTH - 1) / 2;
-    const centerZ = (BOARD_DEPTH - 1) / 2;
-    for (let z = 0; z < BOARD_DEPTH; z += 1) {
-      for (let x = 0; x < BOARD_WIDTH; x += 1) {
-        const model = translate(x - centerX, 0, z - centerZ);
-        drawMesh(meshes.tile, mult(view, model), picking ? pickColor(x, z) : TILE_COLORS[(x + z) % 2]);
-      }
+    const scene = buildBoardScene(game, time, presentation);
+    function visit(node, parentModelView, inheritedId) {
+      const modelView = mult(parentModelView, node.transform);
+      const id = node.cell ? pickColor(node.cell.x, node.cell.z) : inheritedId;
+      if (node.mesh) drawMesh(meshes[node.mesh], modelView, picking ? id : node.color);
+      for (const child of node.children) visit(child, modelView, id);
     }
-
-    for (const piece of game.pieces) {
-      const x = piece.x - centerX;
-      const z = piece.z - centerZ;
-      const baseColor = TEAM_COLORS[piece.team];
-      const color = picking ? pickColor(piece.x, piece.z) : piece === game.selectedPawn
-        ? baseColor.map(channel => channel + (1 - channel) * .55)
-        : baseColor;
-      let model;
-      if (piece.kind === "crystal") {
-        // Crystals bob and spin: translate · rotateY.
-        const bob = .08 + .06 * Math.sin(time * 2 + piece.x + piece.z);
-        model = mult(translate(x, bob, z), rotateY(time * 45));
-        drawMesh(meshes.crystal, mult(view, model), color);
-      } else {
-        // Pawns of the team to play hover; higher levels are drawn taller.
-        const hover = piece.team === game.player ? .06 + .06 * Math.sin(time * 4 + piece.z) : 0;
-        const height = 1 + .25 * ((piece.level || 1) - 1);
-        model = mult(translate(x, hover, z), scale(1, height, 1));
-        drawMesh(meshes.pawn, mult(view, model), color);
-      }
-    }
+    visit(scene, view, null);
   }
+
+  const draw = (game, time, presentation) => render(game, time, presentation);
 
   // ID 0 is the background; board cells use IDs 1 through 35.
   function pickColor(x, z) {
@@ -227,7 +208,7 @@ function createRenderer(canvas) {
   const pickDepth = gl.createRenderbuffer();
   let pickWidth = 0, pickHeight = 0;
 
-  draw.pick = (game, time, clientX, clientY) => {
+  draw.pick = (game, time, clientX, clientY, presentation) => {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height || clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null;
     // Keep the offscreen buffer exactly the same size as the visible canvas.
@@ -258,7 +239,7 @@ function createRenderer(canvas) {
     gl.disable(gl.BLEND);
     let id;
     try {
-      draw(game, time, true);
+      render(game, time, presentation, true);
       const pixel = new Uint8Array(4);
       const x = Math.floor((clientX - rect.left) * width / rect.width);
       const y = height - 1 - Math.floor((clientY - rect.top) * height / rect.height);
@@ -268,7 +249,7 @@ function createRenderer(canvas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (dither) gl.enable(gl.DITHER);
       if (blend) gl.enable(gl.BLEND);
-      draw(game, time); // Immediately restore normal colors after the ID pass.
+      draw(game, time, presentation); // Immediately restore normal colors after the ID pass.
     }
     return id > 0 && id <= BOARD_WIDTH * BOARD_DEPTH
       ? { x: (id - 1) % BOARD_WIDTH, z: Math.floor((id - 1) / BOARD_WIDTH) } : null;

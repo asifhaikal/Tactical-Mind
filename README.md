@@ -13,7 +13,7 @@ python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-## What works now (GA2 checkpoint)
+## What works now
 
 The game opens on a 3D view of the 7 × 5 board. Each team has three level-1 pawns and one starting crystal, and there are two neutral energy crystals.
 
@@ -24,23 +24,34 @@ The game opens on a 3D view of the 7 × 5 board. Each team has three level-1 paw
 - **Movement:** click an empty tile next to the selected pawn to move one tile horizontally, vertically or diagonally. A successful move clears selection and passes the turn. Occupied, distant and off-board tiles are blocked. Invalid moves do not use a turn. This checkpoint allows level-1 pawns to move so selection and movement can be demonstrated; final level-5 movement restrictions will be integrated with upgrades later.
 - **Turn controls:** **Pass turn** alternates between Red and Blue and clears selection. **Reset** restores Red's first turn and the starting layout.
 - **Lighting (in progress):** every mesh stores a face normal per vertex. The vertex shader moves it to eye space with the normal matrix (the inverse transpose of the model-view, needed because taller pawns are scaled unevenly) and applies Lambert diffuse from one directional light plus ambient. The light is fixed in the world, so shading stays put while the camera orbits. Specular highlights and the two crystal point lights are next.
-- **Animation:** a `requestAnimationFrame` loop spins and bobs the crystals, and the pawns of the team to play hover so you can see whose turn it is.
+- **Hierarchical modeling:** Board → Tile → Pawn → Level layers. Crystals are also children of tiles. Each layer is a frustum mesh, and all layers inherit the pawn's position and animation. The visible and picking passes traverse the same scene.
+- **Animation:** a `requestAnimationFrame` loop drives crystal spin, hover and movement hops. Spawn growth, level-up pop and attack shake are ready for the final command rules.
+- **Command controls:** select a pawn, then use the action menu or keys **1–5**. Green tiles show legal targets. **Space** passes, **Esc** cancels selection, **R** resets, and the **arrow keys** orbit.
 
 ## Files
 
 - `matrix.js`: 4 × 4 matrix utilities (`mult`, `translate`, `scale`, `rotateY`, `lookAt`, `perspective`, `ortho`), plus `normalMatrix` and `transformDirection` for lighting.
 - `game.js`: starting layout, selection state, movement validation and turn changes.
-- `renderer.js`: builds the tile, pawn and crystal meshes (positions and normals), draws them with a lit shader, tints the selected pawn and runs the offscreen color-ID picking pass with the same camera and geometry. Holds the orbit `CAMERA` and the `LIGHT`.
-- `main.js`: connects mouse clicks, camera controls, game state, renderer, buttons and animation loop.
+- `renderer.js`: builds the tile, frustum and crystal meshes (positions and normals), traverses the scene with a lit shader, and runs the offscreen color-ID picking pass with the same camera and geometry. Holds the orbit `CAMERA` and the `LIGHT`.
+- `main.js`: connects controls, the HUD, command feedback and the animation loop.
+- `scene.js`: builds the board hierarchy and computes animated local transforms.
+
+## Final rules integration
+
+Load a `finalRules` object before `main.js` to enable the energy and income HUD, live prices, and all five commands. The current checkpoint continues to support direct selection and movement.
+
+- `legalTargets(game, command)` returns affordable legal cells as an array of `{ x, z }`. For Level Up, return the selected pawn's own cell.
+- `applyCommand(game, command, x, z)` applies a command and returns a boolean. Use the command keys `upgrade`, `spawn`, `attack`, `disable`, and `move`. Preserve the object identity of surviving pieces so the UI can animate changes to them.
+- `income(game, team)` returns projected income for the HUD. `game.energy` maps team names to balances, `game.prices` maps command keys to shared prices, and `game.winner` holds a team name after victory.
+- Keep the existing `createGame`, `selectPawn`, `pieceAt` and `passTurn` entry points. The game rules own turn changes and selection validity after each command.
 
 ## What still needs to be done
 
-- Add spawn, upgrade, attack and disable commands, with clear legal-target feedback.
+- Add the gameplay rules for spawn, upgrade, attack and disable, then connect their legal targets to the command menu.
 - Add energy collection, shared command prices and the final pawn action rules. When upgrades work, connect movement to the agreed level requirement.
 - Add victory detection when an enemy starting crystal is attacked, plus a winner message and restart flow.
 - Finish lighting: add specular (Phong) highlights and point lights in the Starting Crystals. Diffuse + ambient lighting from one directional light is done.
 - Add a top-down `ortho` view option.
-- Add hierarchical pawn modeling as the second advanced feature. The current pawn is a single combined mesh.
 - Align the matrix helpers with the instructor's required MV.js setup and check the rendering still works.
 - Test full matches, picking after resize and on different screens, then finish the final demo and AI Use Log.
 

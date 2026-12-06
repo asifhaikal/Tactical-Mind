@@ -29,3 +29,32 @@ canvas {
   touch-action: none; /* dragging on a touch screen orbits instead of scrolling */
 }
 canvas:active { cursor: grabbing; }
+
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .85rem;
+}
+.commands button {
+  border: 1px solid #647a8c;
+  border-radius: .45rem;
+  background: #273849;
+  color: #eef3f7;
+}
+.commands button:disabled {
+  opacity: .55;
+}
+.commands button[aria-pressed="true"] {
+  border-color: #78e8ab;
+  background: #234a39;
+}
+#economy, #hint {
+  color: #b9cbd8;
+}
+#hint {
+  min-height: 1.5em;
+}
+.commands[hidden] {
+  display: none;
+}
