@@ -18,21 +18,21 @@ python3 -m http.server 8000
 The game opens on a 3D view of the 7 × 5 board. Each team has three level-1 pawns and one starting crystal, and there are two neutral energy crystals.
 
 - **3D geometry with model-view transformations:** each tile, pawn and crystal mesh is built once in its own local coordinates. Every object is then drawn with its own model matrix (`translate`, `rotateY`, `scale`) multiplied by the camera's view matrix.
-- **Camera:** `lookAt` builds the view matrix and `perspective` builds the projection matrix (see `matrix.js`). `ortho` is also available. The camera orbits the board in spherical coordinates (azimuth, elevation, radius); the eye position is recomputed every frame in `renderer.js`.
+- **Camera:** `lookAt` builds the view matrix and `perspective` builds the projection matrix (see `matrix.js`). The camera orbits the board in spherical coordinates (azimuth, elevation, radius); the eye position is recomputed every frame in `renderer.js`. **Top view** (button or **O**) switches to a top-down `ortho` projection sized to fit the board at any aspect ratio; scrolling still zooms, and dragging or the arrow keys return to the orbit camera.
 - **Camera controls:** **drag** on the board to orbit (elevation is kept between 15° and 85°) and **scroll** to zoom. Touch drag works too. A drag does not count as a click, so orbiting never selects or moves a pawn.
 - **Pawn selection and picking:** click one of your pawns to select it. The selected pawn is tinted brighter. Clicking another friendly pawn changes the selection; clicking outside the board clears it. Selection uses a separate color-ID render pass with depth testing (lighting is skipped in that pass so the IDs stay exact).
 - **Movement:** click an empty tile next to the selected pawn to move one tile horizontally, vertically or diagonally. A successful move clears selection and passes the turn. Occupied, distant and off-board tiles are blocked. Invalid moves do not use a turn. This checkpoint allows level-1 pawns to move so selection and movement can be demonstrated; final level-5 movement restrictions will be integrated with upgrades later.
 - **Turn controls:** **Pass turn** alternates between Red and Blue and clears selection. **Reset** restores Red's first turn and the starting layout.
-- **Lighting (in progress):** every mesh stores a face normal per vertex. The vertex shader moves it to eye space with the normal matrix (the inverse transpose of the model-view, needed because taller pawns are scaled unevenly) and applies Lambert diffuse from one directional light plus ambient. The light is fixed in the world, so shading stays put while the camera orbits. Specular highlights and the two crystal point lights are next.
+- **Lighting and shading:** fragment-level Phong shading (Blinn half-vector) in `renderer.js`. Every mesh stores a face normal per vertex; the vertex shader moves position and normal to eye space (the normal with the normal matrix, the inverse transpose of the model-view, needed because pawn layers are scaled unevenly) and the fragment shader lights each pixel. There are three lights: a white directional key light, and a red and a blue point light inside the two Starting Crystals with `1 / (1 + k·d²)` distance falloff. All lights are fixed in the world, so shading stays put while the camera orbits. Tiles, pawns and crystals have different shininess, and crystals glow slightly. A Starting Crystal's light goes out if the crystal is removed.
 - **Hierarchical modeling:** Board → Tile → Pawn → Level layers. Crystals are also children of tiles. Each layer is a frustum mesh, and all layers inherit the pawn's position and animation. The visible and picking passes traverse the same scene.
 - **Animation:** a `requestAnimationFrame` loop drives crystal spin, hover and movement hops. Spawn growth, level-up pop and attack shake are ready for the final command rules.
-- **Command controls:** select a pawn, then use the action menu or keys **1–5**. Green tiles show legal targets. **Space** passes, **Esc** cancels selection, **R** resets, and the **arrow keys** orbit.
+- **Command controls:** select a pawn, then use the action menu or keys **1–5**. Green tiles show legal targets. **Space** passes, **Esc** cancels selection, **R** resets, **O** toggles the top view, and the **arrow keys** orbit.
 
 ## Files
 
 - `matrix.js`: 4 × 4 matrix utilities (`mult`, `translate`, `scale`, `rotateY`, `lookAt`, `perspective`, `ortho`), plus `normalMatrix` and `transformDirection` for lighting.
 - `game.js`: starting layout, selection state, movement validation and turn changes.
-- `renderer.js`: builds the tile, frustum and crystal meshes (positions and normals), traverses the scene with a lit shader, and runs the offscreen color-ID picking pass with the same camera and geometry. Holds the orbit `CAMERA` and the `LIGHT`.
+- `renderer.js`: builds the tile, frustum and crystal meshes (positions and normals), traverses the scene with the Phong shader, and runs the offscreen color-ID picking pass with the same camera, hierarchy and geometry. Holds the orbit / top-view `CAMERA`, the `LIGHT` setup and per-mesh `MATERIALS`.
 - `main.js`: connects controls, the HUD, command feedback and the animation loop.
 - `scene.js`: builds the board hierarchy and computes animated local transforms.
 
@@ -50,9 +50,7 @@ Load a `finalRules` object before `main.js` to enable the energy and income HUD,
 - Add the gameplay rules for spawn, upgrade, attack and disable, then connect their legal targets to the command menu.
 - Add energy collection, shared command prices and the final pawn action rules. When upgrades work, connect movement to the agreed level requirement.
 - Add victory detection when an enemy starting crystal is attacked, plus a winner message and restart flow.
-- Finish lighting: add specular (Phong) highlights and point lights in the Starting Crystals. Diffuse + ambient lighting from one directional light is done.
-- Add a top-down `ortho` view option.
-- Align the matrix helpers with the instructor's required MV.js setup and check the rendering still works.
+- Check the assignment materials for whether the course's own MV.js and initShaders.js are required. `report/mvjs-initshaders-check.md` lists what our code does today, what would break if the course files were loaded, and the migration steps.
 - Test full matches, picking after resize and on different screens, then finish the final demo and AI Use Log.
 
 Extra maps, sound and particles can wait until the required features work reliably.
