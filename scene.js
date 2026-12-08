@@ -26,7 +26,9 @@ function buildBoardScene(game, time, presentation) {
     const base = TEAM_COLORS[piece.team];
     const color = piece === game.selectedPawn
       ? base.map(channel => channel + (1 - channel) * .55)
-      : base;
+      : piece.disabled || (piece.spent && piece.level < 5)
+        ? base.map(channel => channel * .55)
+        : base;
     if (piece.kind === "crystal") {
       const bob = .08 + .06 * Math.sin(time * 2 + piece.x + piece.z);
       tile.children.push({

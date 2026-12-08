@@ -21,7 +21,10 @@ try {
     ["upgrade", "Level Up"], ["spawn", "Spawn"], ["attack", "Attack"],
     ["disable", "Disable"], ["move", "Move"],
   ];
-  const rules = typeof finalRules === "undefined" ? null : finalRules;
+  const rules = finalRules;
+  const mode = document.querySelector("#mode");
+  let computerTimer;
+  const computerTurn = () => mode.value === "computer" && game.player === "Blue" && !game.winner;
   const presentation = { targets: [], effects: new Map() };
   let activeCommand = null;
 
@@ -34,16 +37,7 @@ try {
   });
 
   function targetsFor(command) {
-    if (!game.selectedPawn || game.winner) return [];
-    if (rules) return rules.legalTargets(game, command);
-    if (command !== "move") return [];
-    const targets = [];
-    for (let z = 0; z < BOARD_DEPTH; z += 1) {
-      for (let x = 0; x < BOARD_WIDTH; x += 1) {
-        if (canMovePawn(game, x, z)) targets.push({ x, z });
-      }
-    }
-    return targets;
+    return computerTurn() ? [] : rules.legalTargets(game, command);
   }
 
   function updateInterface(message) {
@@ -51,21 +45,20 @@ try {
     turnLabel.textContent = game.winner
       ? `${game.winner} wins!`
       : `Turn ${game.turn} · ${game.player} to play`;
-    passButton.disabled = Boolean(game.winner);
-    economy.hidden = !rules;
-    if (rules) {
-      economy.textContent = ["Red", "Blue"].map(team =>
-        `${team}: ${game.energy[team]} energy (+${rules.income(game, team)})`
-      ).join(" · ");
-    }
-    menu.hidden = !game.selectedPawn || Boolean(game.winner);
+    passButton.disabled = Boolean(game.winner) || computerTurn();
+    economy.textContent = ["Red", "Blue"].map(team =>
+      `${team}: ${game.energy[team]} energy (+${rules.income(game, team)})`
+    ).join(" · ");
     for (const { command, label, button, key } of buttons) {
-      button.textContent = rules ? `${key} · ${label} (${game.prices[command]})` : `${key} · ${label}`;
+      button.textContent = `${key} · ${label} (${game.prices[command]})`;
       button.disabled = targetsFor(command).length === 0;
       button.setAttribute("aria-pressed", String(command === activeCommand));
     }
     hint.textContent = message || (game.winner ? "Reset to start a new match."
+      : computerTurn() ? "Blue computer is playing."
       : activeCommand && presentation.targets.length ? "Click a highlighted target."
+      : game.selectedPawn?.disabled ? "This pawn is disabled for this turn."
+      : game.selectedPawn?.spent && game.selectedPawn.level < 5 ? "This pawn has already acted this turn."
       : game.selectedPawn ? "Choose a command or select another pawn."
       : "Click one of your pawns. Drag to orbit or scroll to zoom.");
   }
@@ -76,17 +69,13 @@ try {
     updateInterface();
   }
 
-  function applyTarget(cell, time) {
-    if (!presentation.targets.some(target => target.x === cell.x && target.z === cell.z)) return false;
+  function performCommand(command, cell, time) {
     const before = new Map(game.pieces.map(piece => [piece, { ...piece }]));
     const target = pieceAt(game, cell.x, cell.z);
     const actor = game.selectedPawn;
-    const applied = rules
-      ? rules.applyCommand(game, activeCommand, cell.x, cell.z)
-      : movePawn(game, cell.x, cell.z);
+    const applied = rules.applyCommand(game, command, cell.x, cell.z);
     if (!applied) {
-      updateInterface("That command is unavailable.");
-      return true;
+      return false;
     }
     for (const piece of game.pieces) {
       const previous = before.get(piece);
@@ -95,21 +84,28 @@ try {
         presentation.effects.set(piece, { kind: "move", start: time, x: previous.x, z: previous.z });
       } else if (piece.level > previous.level) {
         presentation.effects.set(piece, { kind: "upgrade", start: time });
-      } else if (activeCommand === "attack" && (piece === target || piece === actor)) {
+      } else if (command === "attack" && (piece === target || piece === actor)) {
         presentation.effects.set(piece, { kind: "attack", start: time });
       }
     }
     activeCommand = null;
-    updateInterface();
+    const label = buttons.find(button => button.command === command).label;
+    const price = game.prices[command];
+    updateInterface(game.winner
+      ? `${game.winner} destroyed the enemy Starting Crystal. Reset to play again.`
+      : `${actor.team} used ${label} for ${price - 1} energy. It now costs ${price} for both players.`);
     return true;
   }
 
   canvas.addEventListener("click", event => {
     if (dragged) { dragged = false; return; }
-    if (game.winner) return;
+    if (game.winner || computerTurn()) return;
     const time = performance.now() / 1000;
     const cell = draw.pick(game, time, event.clientX, event.clientY, presentation);
-    if (cell && applyTarget(cell, time)) return;
+    if (cell && presentation.targets.some(target => target.x === cell.x && target.z === cell.z)) {
+      if (!performCommand(activeCommand, cell, time)) updateInterface("That command is unavailable.");
+      return;
+    }
     if (!cell) {
       game.selectedPawn = null;
     } else {
@@ -120,17 +116,38 @@ try {
       }
       selectPawn(game, cell.x, cell.z);
     }
-    activeCommand = !rules && targetsFor("move").length ? "move" : null;
-    updateInterface();
-  });
-
-  passButton.addEventListener("click", () => {
-    if (game.winner) return;
-    passTurn(game);
     activeCommand = null;
     updateInterface();
   });
+
+  function finishTurn() {
+    passTurn(game);
+    activeCommand = null;
+    updateInterface();
+    if (computerTurn()) computerTimer = setTimeout(playComputerAction, 400);
+  }
+
+  function playComputerAction() {
+    if (!computerTurn()) return;
+    const action = chooseComputerAction(game);
+    if (!action) {
+      finishTurn();
+      return;
+    }
+    game.selectedPawn = action.pawn;
+    if (!performCommand(action.command, action.cell, performance.now() / 1000)) {
+      finishTurn();
+      return;
+    }
+    if (computerTurn()) computerTimer = setTimeout(playComputerAction, 400);
+  }
+
+  passButton.addEventListener("click", () => {
+    if (!game.winner && !computerTurn()) finishTurn();
+  });
+  mode.addEventListener("change", () => resetButton.click());
   resetButton.addEventListener("click", () => {
+    clearTimeout(computerTimer);
     game = createGame();
     activeCommand = null;
     presentation.effects.clear();
@@ -138,11 +155,12 @@ try {
   });
 
   document.addEventListener("keydown", event => {
+    if (event.target.tagName === "SELECT") return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     const key = event.key.toLowerCase();
     const command = buttons.find(button => String(button.key) === key);
     if (command) chooseCommand(command.command);
-    else if (key === "escape") {
+    else if (key === "escape" && !computerTurn()) {
       activeCommand = null;
       game.selectedPawn = null;
       updateInterface();

@@ -9,6 +9,7 @@
   <script src="game.js" defer></script>
   <script src="scene.js" defer></script>
   <script src="renderer.js" defer></script>
+  <script src="ai.js" defer></script>
   <script src="main.js" defer></script>
 </head>
 <body>
@@ -16,11 +17,17 @@
     <h1>Tactical Mind 3D</h1>
     <div class="toolbar">
       <p id="turn" role="status"></p>
+      <label>Mode
+        <select id="mode">
+          <option value="local">Two players</option>
+          <option value="computer">Play against computer</option>
+        </select>
+      </label>
       <button id="pass" disabled>Pass turn</button>
       <button id="reset" disabled>Reset</button>
       <button id="top-view" aria-pressed="false" title="O">Top view</button>
     </div>
-    <p id="economy" hidden></p>
+    <p id="economy"></p>
     <canvas id="board" aria-label="3D tactical board with red and blue pieces"></canvas>
     <div id="commands" class="commands" role="group" aria-label="Pawn commands"></div>
     <p id="hint" role="status"></p>

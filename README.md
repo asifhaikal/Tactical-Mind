@@ -21,8 +21,7 @@ The game opens on a 3D view of the 7 × 5 board. Each team has three level-1 paw
 - **Camera:** `lookAt` builds the view matrix and `perspective` builds the projection matrix (see `matrix.js`). The camera orbits the board in spherical coordinates (azimuth, elevation, radius); the eye position is recomputed every frame in `renderer.js`. **Top view** (button or **O**) switches to a top-down `ortho` projection sized to fit the board at any aspect ratio; scrolling still zooms, and dragging or the arrow keys return to the orbit camera.
 - **Camera controls:** **drag** on the board to orbit (elevation is kept between 15° and 85°) and **scroll** to zoom. Touch drag works too. A drag does not count as a click, so orbiting never selects or moves a pawn.
 - **Pawn selection and picking:** click one of your pawns to select it. The selected pawn is tinted brighter. Clicking another friendly pawn changes the selection; clicking outside the board clears it. Selection uses a separate color-ID render pass with depth testing (lighting is skipped in that pass so the IDs stay exact).
-- **Movement:** click an empty tile next to the selected pawn to move one tile horizontally, vertically or diagonally. A successful move clears selection and passes the turn. Occupied, distant and off-board tiles are blocked. Invalid moves do not use a turn. This checkpoint allows level-1 pawns to move so selection and movement can be demonstrated; final level-5 movement restrictions will be integrated with upgrades later.
-- **Turn controls:** **Pass turn** alternates between Red and Blue and clears selection. **Reset** restores Red's first turn and the starting layout.
+- **Turn controls:** select a pawn, choose a command, then click a green target. **Pass turn** collects energy and hands control to the other side. **Reset** starts a new match. The mode selector switches between local two-player and Red versus the Blue computer and starts a fresh match.
 - **Lighting and shading:** fragment-level Phong shading (Blinn half-vector) in `renderer.js`. Every mesh stores a face normal per vertex; the vertex shader moves position and normal to eye space (the normal with the normal matrix, the inverse transpose of the model-view, needed because pawn layers are scaled unevenly) and the fragment shader lights each pixel. There are three lights: a white directional key light, and a red and a blue point light inside the two Starting Crystals with `1 / (1 + k·d²)` distance falloff. All lights are fixed in the world, so shading stays put while the camera orbits. Tiles, pawns and crystals have different shininess, and crystals glow slightly. A Starting Crystal's light goes out if the crystal is removed.
 - **Hierarchical modeling:** Board → Tile → Pawn → Level layers. Crystals are also children of tiles. Each layer is a frustum mesh, and all layers inherit the pawn's position and animation. The visible and picking passes traverse the same scene.
 - **Animation:** a `requestAnimationFrame` loop drives crystal spin, hover and movement hops. Spawn growth, level-up pop and attack shake are ready for the final command rules.
@@ -31,29 +30,43 @@ The game opens on a 3D view of the 7 × 5 board. Each team has three level-1 paw
 ## Files
 
 - `matrix.js`: 4 × 4 matrix utilities (`mult`, `translate`, `scale`, `rotateY`, `lookAt`, `perspective`, `ortho`), plus `normalMatrix` and `transformDirection` for lighting.
-- `game.js`: starting layout, selection state, movement validation and turn changes.
+- `game.js`: starting layout, legal targets, command effects, energy, prices and turn changes.
+- `ai.js`: greedy Blue opponent that uses the same legal commands as a human player.
 - `renderer.js`: builds the tile, frustum and crystal meshes (positions and normals), traverses the scene with the Phong shader, and runs the offscreen color-ID picking pass with the same camera, hierarchy and geometry. Holds the orbit / top-view `CAMERA`, the `LIGHT` setup and per-mesh `MATERIALS`.
 - `main.js`: connects controls, the HUD, command feedback and the animation loop.
 - `scene.js`: builds the board hierarchy and computes animated local transforms.
 
-## Final rules integration
+## Match rules
 
-Load a `finalRules` object before `main.js` to enable the energy and income HUD, live prices, and all five commands. The current checkpoint continues to support direct selection and movement.
+| Key | Command | Target and effect |
+| --- | --- | --- |
+| 1 | Level Up | Raise the selected pawn or an adjacent friendly pawn by one level, up to level 5. |
+| 2 | Spawn | Place a level-1 pawn on an adjacent empty tile. It can act immediately. |
+| 3 | Attack | An adjacent pawn loses levels equal to the attacker's level and is removed below level 1. Friendly pawns can also be attacked. An attack on the adjacent enemy Starting Crystal ends the match. |
+| 4 | Disable | An adjacent enemy pawn misses its next turn and earns no energy on that turn. |
+| 5 | Move | Move a level-5 pawn to an adjacent empty tile once per turn. |
 
-- `legalTargets(game, command)` returns affordable legal cells as an array of `{ x, z }`. For Level Up, return the selected pawn's own cell.
-- `applyCommand(game, command, x, z)` applies a command and returns a boolean. Use the command keys `upgrade`, `spawn`, `attack`, `disable`, and `move`. Preserve the object identity of surviving pieces so the UI can animate changes to them.
-- `income(game, team)` returns projected income for the HUD. `game.energy` maps team names to balances, `game.prices` maps command keys to shared prices, and `game.winner` holds a team name after victory.
-- Keep the existing `createGame`, `selectPawn`, `pieceAt` and `passTurn` entry points. The game rules own turn changes and selection validity after each command.
+Neighbors include diagonals. Red starts with 3 energy and Blue with 6. An action costs the displayed shared price and raises it by 1 for both players. At each pass, every command unused that turn gets 1 cheaper, down to 1 energy.
 
-## What still needs to be done
+Each pawn earns its level in energy per adjacent friendly Starting Crystal or neutral Energy Crystal when its side passes. A pawn below level 5 can act once per turn and gives up its income when it acts. Level-5 pawns can keep acting while they can afford commands, subject to the movement limit. A pawn that levels itself from 4 to 5 can act again that turn, but gives up that turn's income for the upgrade.
 
-- Add the gameplay rules for spawn, upgrade, attack and disable, then connect their legal targets to the command menu.
-- Add energy collection, shared command prices and the final pawn action rules. When upgrades work, connect movement to the agreed level requirement.
-- Add victory detection when an enemy starting crystal is attacked, plus a winner message and restart flow.
-- Check the assignment materials for whether the course's own MV.js and initShaders.js are required. `report/mvjs-initshaders-check.md` lists what our code does today, what would break if the course files were loaded, and the migration steps.
-- Test full matches, picking after resize and on different screens, then finish the final demo and AI Use Log.
+The greedy computer evaluates affordable legal actions after each play. It prioritizes a winning attack, defense and income, then passes when no action scores high enough.
 
-Extra maps, sound and particles can wait until the required features work reliably.
+## Demo a complete local match
+
+Choose **Two players** and **Top view**. Coordinates below are zero-based board columns and rows from the upper left. Run `node --test` to replay the same match through the rules engine.
+
+| Turn | Side | Action |
+| --- | --- | --- |
+| 1 | Red | Spawn from (1, 2) to (2, 2) for 1 energy. Point out that Spawn now costs 2 for both sides. Pass. |
+| 2 | Blue | Spawn from (5, 1) to (4, 0) for 2 energy. Pass. |
+| 3 | Red | Spawn from (2, 2) to (3, 2). Pass. |
+| 4 | Blue | Pass. |
+| 5 | Red | Spawn from (3, 2) to (4, 2). Pass. |
+| 6 | Blue | Pass. |
+| 7 | Red | Attack from (4, 2) to clear the Blue pawn at (5, 2). Pass. |
+| 8 | Blue | Pass. |
+| 9 | Red | Spawn from (4, 2) to (5, 2), then use the new pawn to attack the Blue Starting Crystal at (6, 2). The HUD shows **Red wins!**. |
 
 ## Updated timeline through 12/10
 
