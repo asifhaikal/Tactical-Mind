@@ -29,6 +29,11 @@ canvas {
   touch-action: none; /* dragging on a touch screen orbits instead of scrolling */
 }
 canvas:active { cursor: grabbing; }
+#top-view[aria-pressed="true"] {
+  background: #234a39;
+  border-color: #78e8ab;
+  color: #eef3f7;
+}
 
 .commands {
   display: flex;

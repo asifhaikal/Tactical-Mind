@@ -147,15 +147,26 @@ try {
       game.selectedPawn = null;
       updateInterface();
     } else if (key === "r") resetButton.click();
+    else if (key === "o") setTopView(!CAMERA.ortho);
     else if (key === " " && event.target.tagName !== "BUTTON") passButton.click();
     else if (key === "arrowleft" || key === "arrowright") {
+      setTopView(false);
       CAMERA.azimuth += key === "arrowleft" ? -6 : 6;
     } else if (key === "arrowup" || key === "arrowdown") {
+      setTopView(false);
       CAMERA.elevation = Math.min(CAMERA.maxElevation, Math.max(CAMERA.minElevation,
         CAMERA.elevation + (key === "arrowup" ? 4 : -4)));
     } else return;
     event.preventDefault();
   });
+
+  // Top view: an orthographic projection looking straight down (renderer.js).
+  const topViewButton = document.querySelector("#top-view");
+  function setTopView(on) {
+    CAMERA.ortho = on;
+    topViewButton.setAttribute("aria-pressed", String(on));
+  }
+  topViewButton.addEventListener("click", () => setTopView(!CAMERA.ortho));
 
   // Camera controls: drag to orbit, scroll to zoom. Pointer events cover the
   // mouse, pen and touch; pointer capture keeps the drag going off the canvas.
@@ -174,6 +185,9 @@ try {
     drag.y = event.clientY;
     // Moving more than a few pixels turns the press into a drag, not a click.
     if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 4) dragged = true;
+    if (!dragged) return;
+    // Orbiting only makes sense in perspective, so a drag leaves the top view.
+    if (CAMERA.ortho) setTopView(false);
     // Horizontal drag spins around the board, vertical drag tilts it.
     CAMERA.azimuth -= dx * .4;
     CAMERA.elevation = Math.min(CAMERA.maxElevation,
