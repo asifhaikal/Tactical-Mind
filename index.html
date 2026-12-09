@@ -28,7 +28,13 @@
       <button id="top-view" aria-pressed="false" title="O">Top view</button>
     </div>
     <p id="economy"></p>
-    <canvas id="board" aria-label="3D tactical board with red and blue pieces"></canvas>
+    <div class="stage">
+      <canvas id="board" aria-label="3D tactical board with red and blue pieces"></canvas>
+      <div id="victory" hidden>
+        <p class="victory-title"></p>
+        <p class="victory-subtitle">Press R or Reset to play again</p>
+      </div>
+    </div>
     <div id="commands" class="commands" role="group" aria-label="Pawn commands"></div>
     <p id="hint" role="status"></p>
     <p id="error" role="alert" hidden></p>

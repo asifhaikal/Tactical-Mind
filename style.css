@@ -1,8 +1,16 @@
 body {
   margin: 0;
-  background: #111821;
-  color: #eef3f7;
+  background: radial-gradient(ellipse at top, #0b1a2a, #04070c 70%) fixed;
+  color: #e6f6ff;
   font: 16px system-ui, sans-serif;
+}
+/* Neon title to match the glowing board. */
+h1 {
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #bff3ff;
+  text-shadow: 0 0 6px #2fc8ff, 0 0 18px #1a8fd0;
 }
 main {
   max-width: 900px;
@@ -16,23 +24,36 @@ main {
   gap: .75rem;
 }
 #turn { flex: 1 0 10rem; }
-button {
+button, select {
   font: inherit;
   padding: .45rem .85rem;
+  border: 1px solid #2a7fa3;
+  border-radius: .45rem;
+  background: #0b1824;
+  color: #e6f6ff;
 }
+button:not(:disabled):hover {
+  border-color: #5fd8ff;
+  box-shadow: 0 0 8px rgba(47, 200, 255, .55);
+}
+button:disabled { opacity: .45; }
 canvas {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
-  background: #192530;
+  background: #04070c;
+  border: 1px solid #1d5a78;
+  border-radius: .5rem;
+  box-shadow: 0 0 24px rgba(47, 200, 255, .18);
   cursor: grab;
   touch-action: none; /* dragging on a touch screen orbits instead of scrolling */
 }
 canvas:active { cursor: grabbing; }
 #top-view[aria-pressed="true"] {
-  background: #234a39;
+  background: #0f3324;
   border-color: #78e8ab;
   color: #eef3f7;
+  box-shadow: 0 0 8px rgba(120, 232, 171, .55);
 }
 
 .commands {
@@ -41,25 +62,86 @@ canvas:active { cursor: grabbing; }
   gap: .5rem;
   margin-top: .85rem;
 }
-.commands button {
-  border: 1px solid #647a8c;
-  border-radius: .45rem;
-  background: #273849;
-  color: #eef3f7;
-}
-.commands button:disabled {
-  opacity: .55;
-}
 .commands button[aria-pressed="true"] {
   border-color: #78e8ab;
-  background: #234a39;
+  background: #0f3324;
+  box-shadow: 0 0 8px rgba(120, 232, 171, .55);
 }
 #economy, #hint {
-  color: #b9cbd8;
+  color: #9fc4d8;
 }
 #hint {
   min-height: 1.5em;
 }
 .commands[hidden] {
   display: none;
+}
+
+/* Victory banner over the board. It ignores the mouse so the board can
+   still be orbited behind it. --team is set from main.js. */
+.stage {
+  position: relative;
+}
+#victory {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  border-radius: .5rem;
+  overflow: hidden;
+}
+#victory[hidden] {
+  display: none;
+}
+/* A flash of the winner's color that fades out behind the text. */
+#victory::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--team) 0%, transparent 65%);
+  opacity: 0;
+  animation: victory-flash 1.2s ease-out;
+}
+.victory-title {
+  position: relative;
+  margin: 0;
+  font-size: clamp(2.5rem, 9vw, 5.5rem);
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 6px var(--team), 0 0 22px var(--team), 0 0 50px var(--team);
+  animation: victory-slam .7s cubic-bezier(.2, 1.5, .4, 1) both,
+    victory-glow 1.4s ease-in-out .7s infinite alternate;
+}
+.victory-subtitle {
+  position: relative;
+  margin: .5rem 0 0;
+  color: #d6f3ff;
+  letter-spacing: .08em;
+  text-shadow: 0 0 8px #000;
+  animation: victory-fade .6s ease-out 1.1s both;
+}
+@keyframes victory-slam {
+  from { transform: scale(3); opacity: 0; filter: blur(12px); }
+  to { transform: scale(1); opacity: 1; filter: blur(0); }
+}
+@keyframes victory-glow {
+  to { text-shadow: 0 0 10px var(--team), 0 0 36px var(--team), 0 0 90px var(--team); }
+}
+@keyframes victory-flash {
+  0% { opacity: .55; }
+  100% { opacity: 0; }
+}
+@keyframes victory-fade {
+  from { opacity: 0; transform: translateY(.5rem); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .victory-title, .victory-subtitle, #victory::before { animation: none; opacity: 1; }
+  #victory::before { opacity: 0; }
 }

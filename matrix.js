@@ -38,6 +38,18 @@ function scale(x, y, z) {
   return m;
 }
 
+function rotateX(degrees) {
+  const r = degrees * Math.PI / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const m = identity();
+  m[5] = c;
+  m[6] = s;
+  m[9] = -s;
+  m[10] = c;
+  return m;
+}
+
 function rotateY(degrees) {
   const r = degrees * Math.PI / 180;
   const c = Math.cos(r);

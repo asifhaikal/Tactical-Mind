@@ -71,6 +71,7 @@ try {
 
   function performCommand(command, cell, time) {
     const before = new Map(game.pieces.map(piece => [piece, { ...piece }]));
+    const wasWon = Boolean(game.winner);
     const target = pieceAt(game, cell.x, cell.z);
     const actor = game.selectedPawn;
     const applied = rules.applyCommand(game, command, cell.x, cell.z);
@@ -88,6 +89,7 @@ try {
         presentation.effects.set(piece, { kind: "attack", start: time });
       }
     }
+    if (game.winner && !wasWon) startVictory(game.winner, cell, time);
     activeCommand = null;
     const label = buttons.find(button => button.command === command).label;
     const price = game.prices[command];
@@ -95,6 +97,23 @@ try {
       ? `${game.winner} destroyed the enemy Starting Crystal. Reset to play again.`
       : `${actor.team} used ${label} for ${price - 1} energy. It now costs ${price} for both players.`);
     return true;
+  }
+
+  // Victory sequence: the 3D part (shattering crystal, color wave, bouncing
+  // pawns) is drawn in scene.js from presentation.victory; the camera slowly
+  // circles the board until the player drags; the banner is HTML + CSS.
+  const victoryBanner = document.querySelector("#victory");
+  const VICTORY_COLORS = { Red: "#ff4d55", Blue: "#40a8ff" };
+  function startVictory(team, cell, time) {
+    const loser = team === "Red" ? "Blue" : "Red";
+    presentation.victory = { team, loser, x: cell.x, z: cell.z, start: time, orbit: true };
+    victoryBanner.style.setProperty("--team", VICTORY_COLORS[team]);
+    victoryBanner.querySelector(".victory-title").textContent = `${team} wins!`;
+    victoryBanner.hidden = false;
+  }
+  function clearVictory() {
+    presentation.victory = null;
+    victoryBanner.hidden = true;
   }
 
   canvas.addEventListener("click", event => {
@@ -151,6 +170,7 @@ try {
     game = createGame();
     activeCommand = null;
     presentation.effects.clear();
+    clearVictory();
     updateInterface();
   });
 
@@ -192,6 +212,7 @@ try {
   let dragged = false;
   canvas.addEventListener("pointerdown", event => {
     drag = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY };
+    if (presentation.victory) presentation.victory.orbit = false;
     dragged = false;
     canvas.setPointerCapture(event.pointerId);
   });
@@ -224,9 +245,13 @@ try {
   }, { passive: false });
 
   // Animation loop: redraws every frame, so resizing is handled here too.
+  let lastTime = null;
   const frame = now => {
     try {
       const time = now / 1000;
+      const dt = lastTime === null ? 0 : Math.min(.1, time - lastTime);
+      lastTime = time;
+      if (presentation.victory?.orbit && !CAMERA.ortho) CAMERA.azimuth += dt * 14;
       for (const [piece, effect] of presentation.effects) {
         if (time - effect.start >= .3) presentation.effects.delete(piece);
       }
