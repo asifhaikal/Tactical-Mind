@@ -49,7 +49,8 @@ canvas {
   touch-action: none; /* dragging on a touch screen orbits instead of scrolling */
 }
 canvas:active { cursor: grabbing; }
-#top-view[aria-pressed="true"] {
+#top-view[aria-pressed="true"],
+#sound[aria-pressed="true"] {
   background: #0f3324;
   border-color: #78e8ab;
   color: #eef3f7;

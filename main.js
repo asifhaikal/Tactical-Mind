@@ -26,6 +26,7 @@ try {
   let computerTimer;
   const computerTurn = () => mode.value === "computer" && game.player === "Blue" && !game.winner;
   const presentation = { targets: [], effects: new Map() };
+  const sound = createSound();
   let activeCommand = null;
 
   const buttons = commands.map(([command, label], index) => {
@@ -65,6 +66,7 @@ try {
 
   function chooseCommand(command) {
     if (targetsFor(command).length === 0) return;
+    if (command !== activeCommand) sound.choose();
     activeCommand = command;
     updateInterface();
   }
@@ -89,7 +91,12 @@ try {
         presentation.effects.set(piece, { kind: "attack", start: time });
       }
     }
-    if (game.winner && !wasWon) startVictory(game.winner, cell, time);
+    if (game.winner && !wasWon) {
+      startVictory(game.winner, cell, time);
+      sound.victory(game.winner);
+    } else {
+      sound[command]();
+    }
     activeCommand = null;
     const label = buttons.find(button => button.command === command).label;
     const price = game.prices[command];
@@ -122,7 +129,10 @@ try {
     const time = performance.now() / 1000;
     const cell = draw.pick(game, time, event.clientX, event.clientY, presentation);
     if (cell && presentation.targets.some(target => target.x === cell.x && target.z === cell.z)) {
-      if (!performCommand(activeCommand, cell, time)) updateInterface("That command is unavailable.");
+      if (!performCommand(activeCommand, cell, time)) {
+        sound.invalid();
+        updateInterface("That command is unavailable.");
+      }
       return;
     }
     if (!cell) {
@@ -130,10 +140,12 @@ try {
     } else {
       const piece = pieceAt(game, cell.x, cell.z);
       if (!piece || piece.kind !== "pawn" || piece.team !== game.player) {
+        sound.invalid();
         updateInterface("Select a friendly pawn or click a highlighted target.");
         return;
       }
       selectPawn(game, cell.x, cell.z);
+      sound.select();
     }
     activeCommand = null;
     updateInterface();
@@ -141,6 +153,7 @@ try {
 
   function finishTurn() {
     passTurn(game);
+    sound.pass();
     activeCommand = null;
     updateInterface();
     if (computerTurn()) computerTimer = setTimeout(playComputerAction, 400);
@@ -186,6 +199,7 @@ try {
       updateInterface();
     } else if (key === "r") resetButton.click();
     else if (key === "o") setTopView(!CAMERA.ortho);
+    else if (key === "m") soundButton.click();
     else if (key === " " && event.target.tagName !== "BUTTON") passButton.click();
     else if (key === "arrowleft" || key === "arrowright") {
       setTopView(false);
@@ -205,6 +219,19 @@ try {
     topViewButton.setAttribute("aria-pressed", String(on));
   }
   topViewButton.addEventListener("click", () => setTopView(!CAMERA.ortho));
+
+  // Sound on/off (M key). The choice is remembered in this browser.
+  const soundButton = document.querySelector("#sound");
+  function showSound() {
+    soundButton.textContent = sound.muted ? "Sound off" : "Sound on";
+    soundButton.setAttribute("aria-pressed", String(!sound.muted));
+  }
+  soundButton.addEventListener("click", () => {
+    sound.setMuted(!sound.muted);
+    showSound();
+    if (!sound.muted) sound.select();
+  });
+  showSound();
 
   // Camera controls: drag to orbit, scroll to zoom. Pointer events cover the
   // mouse, pen and touch; pointer capture keeps the drag going off the canvas.
