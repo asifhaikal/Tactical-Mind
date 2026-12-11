@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tactical Mind 3D</title>
+  <!-- HUD font (optional) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&display=swap">
   <link rel="stylesheet" href="style.css">
+  <!-- Scripts, in load order (main.js last) -->
   <script src="matrix.js" defer></script>
   <script src="game.js" defer></script>
   <script src="scene.js" defer></script>
@@ -14,32 +19,118 @@
   <script src="main.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>Tactical Mind 3D</h1>
-    <div class="toolbar">
-      <p id="turn" role="status"></p>
-      <label>Mode
-        <select id="mode">
-          <option value="local">Two players</option>
-          <option value="computer">Play against computer</option>
-        </select>
-      </label>
-      <button id="pass" disabled>Pass turn</button>
-      <button id="reset" disabled>Reset</button>
-      <button id="top-view" aria-pressed="false" title="O">Top view</button>
-      <button id="sound" aria-pressed="true" title="M">Sound on</button>
-    </div>
-    <p id="economy"></p>
+  <!-- Icons, reused with <use> -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <!-- Level Up -->
+    <symbol id="icon-upgrade" viewBox="0 0 24 24">
+      <path d="M12 2 3 11.5h5.5V22h7V11.5H21z" fill="currentColor"/>
+    </symbol>
+    <!-- Spawn -->
+    <symbol id="icon-spawn" viewBox="0 0 24 24">
+      <path d="M7 6.5h10l3.5 7.5v4.5h-17V14z M3.5 14h5l1.2 2.2h4.6L15.5 14h5"
+        fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+    <!-- Attack -->
+    <symbol id="icon-attack" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="7.5"/>
+        <path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>
+      </g>
+    </symbol>
+    <!-- Disable -->
+    <symbol id="icon-disable" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="8.5"/>
+        <path d="M18.5 2.5 5.5 21.5"/>
+      </g>
+    </symbol>
+    <!-- Move -->
+    <symbol id="icon-move" viewBox="0 0 24 24">
+      <path d="M2 8.5h10.5V3L22 12l-9.5 9v-5.5H2z" fill="currentColor"/>
+    </symbol>
+    <!-- Energy -->
+    <symbol id="icon-energy" viewBox="0 0 24 24">
+      <path d="M14.5 1 5 13.5h6L8.5 23 19 9.5h-6.2z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <main class="game">
+    <!-- Left side: energy, turn, command wheel -->
+    <aside class="side side-left">
+      <h1 class="wordmark">Tactical Mind <span>3D</span></h1>
+      <div id="economy" class="huds">
+        <div class="hud" data-team="Red">
+          <span class="hud-name">Red</span>
+          <span class="hud-energy"></span>
+          <span class="hud-income"></span>
+        </div>
+        <div class="hud" data-team="Blue">
+          <span class="hud-name">Blue</span>
+          <span class="hud-energy"></span>
+          <span class="hud-income"></span>
+        </div>
+      </div>
+      <p id="turn" role="status">
+        <span class="turn-count"></span>
+        <span class="turn-title"></span>
+      </p>
+      <!-- filled by main.js -->
+      <div id="commands" class="wheel" role="group" aria-label="Pawn commands"></div>
+    </aside>
+
+    <!-- 3D board -->
     <div class="stage">
       <canvas id="board" aria-label="3D tactical board with red and blue pieces"></canvas>
+      <!-- status line -->
+      <p id="hint" role="status"></p>
+      <!-- victory banner -->
       <div id="victory" hidden>
         <p class="victory-title"></p>
         <p class="victory-subtitle">Press R or Reset to play again</p>
       </div>
+      <!-- startup error -->
+      <p id="error" role="alert" hidden></p>
     </div>
-    <div id="commands" class="commands" role="group" aria-label="Pawn commands"></div>
-    <p id="hint" role="status"></p>
-    <p id="error" role="alert" hidden></p>
+
+    <!-- Right side: rules, legend, controls -->
+    <aside class="side side-right">
+      <section class="panel" aria-label="Rules">
+        <!-- rules text -->
+        <p id="info" class="info"></p>
+        <ul class="legend">
+          <li><svg><use href="#icon-upgrade"/></svg>Level up</li>
+          <li><svg><use href="#icon-spawn"/></svg>Spawn</li>
+          <li><svg><use href="#icon-attack"/></svg>Attack</li>
+          <li><svg><use href="#icon-move"/></svg>Move</li>
+          <li><svg><use href="#icon-disable"/></svg>Disable</li>
+        </ul>
+      </section>
+      <div class="controls">
+        <label class="mode">Mode
+          <select id="mode">
+            <option value="local">Two players</option>
+            <option value="computer">Play against computer</option>
+          </select>
+        </label>
+        <div class="toggles">
+          <button id="maps-button" title="L">Maps</button>
+          <button id="top-view" aria-pressed="false" title="O">Top view</button>
+          <button id="sound" aria-pressed="true" title="M">Sound on</button>
+          <button id="reset" disabled title="R">Reset</button>
+        </div>
+        <!-- shortcuts shown on hover -->
+        <button id="pass" class="pass" disabled title="Space">Pass turn</button>
+        <p class="keys">1–5 commands · Space pass · Esc cancel · R reset · L maps · O top view · M sound · arrows orbit</p>
+      </div>
+    </aside>
+
+    <!-- Map select screen -->
+    <section id="maps" class="maps" hidden aria-labelledby="maps-title">
+      <h2 id="maps-title">Select map</h2>
+      <div class="map-grid" role="group" aria-label="Maps"></div>
+      <p class="maps-note">Red or Blue is the side you play against the computer.
+        <span id="maps-back">Esc to go back.</span></p>
+    </section>
   </main>
 </body>
 </html>
